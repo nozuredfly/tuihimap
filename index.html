@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="追肥管理マップ">
+<title>圃場管理マップ 追肥版</title>
+<style>
+  :root {
+    --blue-dark: #1a4a7a;
+    --blue-mid: #2a6aaa;
+    --blue-light: #5a9ad4;
+    --blue-pale: #ddeeff;
+    --bg: #f2f6fa;
+    --card: #ffffff;
+    --border: #c4d4e4;
+    --text: #152030;
+    --text-muted: #507090;
+    --shadow: 0 2px 12px rgba(26,74,122,0.10);
+
+    /* 状態カラー */
+    --state-0: #d8e4ef;   /* 未散布 */
+    --state-0-text: #2a6aaa;
+    --state-1: #2a7bc4;   /* 青：散布済 */
+    --state-1-text: #ffffff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: -apple-system, 'Hiragino Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 80px;
+  }
+
+  /* ========== ヘッダー ========== */
+  .app-header {
+    background: var(--blue-dark);
+    color: #fff;
+    padding: 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  .header-top {
+    display: flex;
+    align-items: center;
+    padding: 14px 16px 10px;
+    gap: 12px;
+  }
+  .header-title { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; flex: 1; }
+  .header-date { font-size: 12px; opacity: 0.8; }
+  .btn-header {
+    background: rgba(255,255,255,0.18);
+    border: none; color: #fff;
+    border-radius: 8px; padding: 6px 12px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-header:active { background: rgba(255,255,255,0.3); }
+
+  /* 凡例 */
+  .legend-bar {
+    display: flex; gap: 14px;
+    padding: 8px 16px 12px; align-items: center;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: rgba(255,255,255,0.9); font-weight: 600;
+  }
+  .legend-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700;
+  }
+
+  /* ========== メイン ========== */
+  .main { padding: 12px; }
+
+  /* フィルターバー */
+  .filter-bar {
+    display: flex; gap: 8px; margin-bottom: 12px;
+    overflow-x: auto; padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .filter-btn {
+    background: var(--card); border: 1.5px solid var(--border);
+    border-radius: 20px; padding: 6px 14px;
+    font-size: 12px; font-weight: 600; color: var(--text-muted);
+    white-space: nowrap; cursor: pointer; transition: all 0.15s;
+  }
+  .filter-btn.active {
+    background: var(--blue-dark); border-color: var(--blue-dark); color: #fff;
+  }
+
+  /* ========== グループカード ========== */
+  .group-card {
+    background: var(--card); border-radius: 16px;
+    box-shadow: var(--shadow); margin-bottom: 12px;
+    overflow: hidden; border: 1px solid var(--border);
+  }
+  .group-header {
+    display: flex; align-items: center;
+    padding: 14px 16px 10px; gap: 10px;
+  }
+  .group-name {
+    font-size: 17px; font-weight: 800; letter-spacing: 0.01em;
+    flex: 1; color: var(--blue-dark);
+  }
+  .group-stats { font-size: 12px; color: var(--text-muted); text-align: right; line-height: 1.5; }
+  .group-progress { font-weight: 700; color: var(--blue-mid); }
+
+  /* 進捗バー */
+  .group-progress-bar {
+    margin: 0 12px 8px;
+    height: 7px; background: var(--state-0);
+    border-radius: 4px; overflow: hidden;
+  }
+  .group-progress-fill {
+    height: 100%; background: var(--state-1);
+    border-radius: 4px; transition: width 0.3s;
+  }
+
+  .group-body { padding: 4px 12px 14px; }
+
+  /* 圃場グリッド */
+  .field-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+  .field-btn {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 2px solid transparent;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.1s, box-shadow 0.15s;
+    user-select: none;
+  }
+  .field-btn:active { transform: scale(0.88); }
+
+  .field-btn[data-state="0"] {
+    background: var(--state-0); color: var(--state-0-text);
+    border-color: #a0b8cc;
+  }
+  .field-btn[data-state="1"] {
+    background: var(--state-1); color: var(--state-1-text);
+    border-color: #1a5a9a;
+    box-shadow: 0 2px 8px rgba(42,123,196,0.40);
+  }
+
+  /* 全青トグルボタン */
+  .btn-group-toggle {
+    width: 100%; border: none; border-radius: 10px;
+    padding: 10px; font-size: 13px; font-weight: 700;
+    color: #fff; cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  .btn-group-toggle[data-mode="set"] {
+    background: #2a7bc4;
+    box-shadow: 0 2px 6px rgba(42,123,196,0.35);
+  }
+  .btn-group-toggle[data-mode="clear"] {
+    background: #7a9ab4;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+
+  /* ========== リセットバー ========== */
+  .reset-bar {
+    display: flex; gap: 8px; padding: 8px 12px 4px;
+  }
+  .btn-reset-day {
+    flex: 1; background: #fff8e8; border: 1.5px solid #e8b840;
+    border-radius: 10px; padding: 10px;
+    font-size: 13px; font-weight: 700; color: #9a6c10; cursor: pointer;
+  }
+  .btn-reset-all {
+    flex: 1; background: #fde8e8; border: 1.5px solid #c44040;
+    border-radius: 10px; padding: 10px;
+    font-size: 13px; font-weight: 700; color: #c44040; cursor: pointer;
+  }
+
+  /* ========== ボトムナビ ========== */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff; border-top: 1.5px solid var(--border);
+    display: flex; z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .nav-item {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; padding: 8px 4px 6px;
+    cursor: pointer; color: var(--text-muted);
+    font-size: 10px; font-weight: 600; gap: 3px;
+    border: none; background: none;
+  }
+  .nav-item.active { color: var(--blue-dark); }
+  .nav-icon { font-size: 22px; }
+
+  /* ========== ページ ========== */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ========== ホームページ ========== */
+  .summary-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .summary-card {
+    background: var(--card); border-radius: 14px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    padding: 14px; text-align: center;
+  }
+  .summary-num {
+    font-size: 32px; font-weight: 900; line-height: 1; margin-bottom: 4px;
+  }
+  .summary-label { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+  .s-blue { color: var(--state-1); }
+  .s-gray { color: var(--text-muted); }
+  .s-orange { color: #e07010; }
+
+  .home-group-row {
+    background: var(--card); border-radius: 14px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    padding: 13px 16px; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .home-group-name { flex: 1; font-size: 15px; font-weight: 700; }
+  .home-group-bar {
+    width: 90px; height: 6px; background: var(--state-0);
+    border-radius: 3px; overflow: hidden; flex-shrink: 0;
+  }
+  .home-group-fill {
+    height: 100%; background: var(--state-1);
+    border-radius: 3px; transition: width 0.3s;
+  }
+  .home-group-pct {
+    font-size: 12px; font-weight: 700; color: var(--text-muted);
+    min-width: 34px; text-align: right;
+  }
+
+  /* ========== 履歴ページ ========== */
+  .history-section {
+    background: var(--card); border-radius: 16px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    margin-bottom: 12px; overflow: hidden;
+  }
+  .history-date-header {
+    background: var(--blue-pale); padding: 8px 16px;
+    font-size: 13px; font-weight: 700; color: var(--blue-dark);
+    border-bottom: 1px solid var(--border);
+  }
+  .history-item {
+    display: flex; align-items: center; padding: 11px 16px;
+    gap: 12px; border-bottom: 1px solid var(--bg);
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-state-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .history-info { flex: 1; }
+  .history-name { font-size: 14px; font-weight: 600; }
+  .history-detail { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+  .history-time { font-size: 11px; color: var(--text-muted); }
+  .history-empty {
+    text-align: center; padding: 40px 16px;
+    color: var(--text-muted); font-size: 14px;
+  }
+
+  /* ========== 設定ページ ========== */
+  .settings-section {
+    background: var(--card); border-radius: 16px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    margin-bottom: 12px; overflow: hidden;
+  }
+  .settings-title {
+    font-size: 13px; font-weight: 700; color: var(--text-muted);
+    padding: 12px 16px 4px; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .settings-row {
+    display: flex; align-items: center; padding: 12px 16px; gap: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .settings-row:first-of-type { border-top: none; }
+  .settings-label { flex: 1; font-size: 15px; font-weight: 500; }
+  .settings-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .group-list { padding: 8px 12px 12px; }
+  .group-item {
+    display: flex; align-items: center; padding: 10px 12px;
+    background: var(--bg); border-radius: 10px; margin-bottom: 8px; gap: 10px;
+  }
+  .group-item-name { flex: 1; font-weight: 600; font-size: 15px; }
+  .group-item-count { font-size: 12px; color: var(--text-muted); }
+  .btn-edit {
+    background: var(--blue-pale); border: none; border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; font-weight: 600;
+    color: var(--blue-dark); cursor: pointer;
+  }
+  .btn-delete {
+    background: #fde8e8; border: none; border-radius: 8px;
+    padding: 5px 10px; font-size: 12px; font-weight: 600;
+    color: #c44040; cursor: pointer;
+  }
+  .btn-add {
+    width: 100%; background: var(--blue-dark); color: #fff;
+    border: none; border-radius: 12px; padding: 13px;
+    font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 4px;
+  }
+  .btn-add:active { background: var(--blue-mid); }
+
+  /* ========== モーダル ========== */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    z-index: 200; display: flex; align-items: flex-end;
+    backdrop-filter: blur(2px);
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal-sheet {
+    background: var(--card); border-radius: 20px 20px 0 0;
+    width: 100%; max-height: 85vh; overflow-y: auto;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+  .modal-handle {
+    width: 40px; height: 4px; background: var(--border);
+    border-radius: 2px; margin: 12px auto 4px;
+  }
+  .modal-title {
+    font-size: 18px; font-weight: 800; padding: 8px 20px 16px;
+    color: var(--blue-dark);
+  }
+  .modal-body { padding: 0 20px 20px; }
+  .modal-label {
+    font-size: 13px; font-weight: 700; color: var(--text-muted);
+    margin-bottom: 6px; margin-top: 14px; display: block;
+  }
+  .modal-input {
+    width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 11px 14px; font-size: 16px; font-family: inherit;
+    color: var(--text); background: var(--bg); outline: none;
+  }
+  .modal-input:focus { border-color: var(--blue-mid); }
+  .modal-hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .btn-cancel {
+    flex: 1; background: var(--bg); border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 600;
+    color: var(--text-muted); cursor: pointer;
+  }
+  .btn-save {
+    flex: 2; background: var(--blue-dark); border: none;
+    border-radius: 12px; padding: 13px; font-size: 15px;
+    font-weight: 700; color: #fff; cursor: pointer;
+  }
+
+  /* 記録タブ */
+  .rec-tab {
+    flex: 1; background: var(--bg); border: 1.5px solid var(--border);
+    border-radius: 8px; padding: 7px 4px;
+    font-size: 11px; font-weight: 700; color: var(--text-muted); cursor: pointer;
+  }
+  .rec-tab.active { background: var(--blue-dark); border-color: var(--blue-dark); color: #fff; }
+
+  /* トースト */
+  .toast {
+    position: fixed; top: 80px; left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    background: rgba(10,30,60,0.92); color: #fff;
+    padding: 10px 20px; border-radius: 20px;
+    font-size: 13px; font-weight: 600; z-index: 300;
+    pointer-events: none; opacity: 0;
+    transition: opacity 0.2s, transform 0.2s; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101820; --card: #182030; --border: #2a3a4a;
+      --text: #d8eaf8; --text-muted: #6090b0;
+      --blue-pale: #1a2a3a; --shadow: 0 2px 12px rgba(0,0,0,0.35);
+    }
+    .modal-input { background: #101820; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<!-- ========== ヘッダー ========== -->
+<header class="app-header">
+  <div class="header-top">
+    <div style="flex:1">
+      <div class="header-title">🌾 圃場管理マップ 追肥版</div>
+      <div class="header-date" id="headerDate"></div>
+    </div>
+    <button class="btn-header" id="btnExport">📋 記録</button>
+  </div>
+  <div class="legend-bar">
+    <div class="legend-item">
+      <div class="legend-dot" style="background:var(--state-0);color:var(--state-0-text)">－</div>未散布
+    </div>
+    <div class="legend-item">
+      <div class="legend-dot" style="background:var(--state-1)">✓</div>散布済
+    </div>
+  </div>
+</header>
+
+<!-- ========== ページ：ホーム ========== -->
+<div class="page active" id="page-home">
+  <div class="main">
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div id="homeGroupList"></div>
+  </div>
+</div>
+
+<!-- ========== ページ：マップ ========== -->
+<div class="page" id="page-map">
+  <div class="reset-bar">
+    <button class="btn-reset-day" id="btnResetDay">📅 本日リセット</button>
+    <button class="btn-reset-all" id="btnResetAll">🔄 全体リセット</button>
+  </div>
+  <div class="main">
+    <div class="filter-bar" id="filterBar"></div>
+    <div id="groupList"></div>
+  </div>
+</div>
+
+<!-- ========== ページ：履歴 ========== -->
+<div class="page" id="page-history">
+  <div class="main">
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
+      <div style="flex:1;font-size:17px;font-weight:800;color:var(--blue-dark)">📆 操作履歴</div>
+      <button class="btn-header" style="background:var(--blue-dark);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;color:#fff;border:none;cursor:pointer" id="btnClearHistory">削除</button>
+    </div>
+    <div id="historyList"></div>
+  </div>
+</div>
+
+<!-- ========== ページ：設定 ========== -->
+<div class="page" id="page-settings">
+  <div class="main">
+    <div style="font-size:17px;font-weight:800;color:var(--blue-dark);margin-bottom:12px">⚙️ 設定</div>
+
+    <div class="settings-section">
+      <div class="settings-title">圃場グループ</div>
+      <div class="group-list" id="settingsGroupList"></div>
+      <div style="padding:0 12px 12px">
+        <button class="btn-add" id="btnAddGroup">＋ グループを追加</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">データ管理</div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-label">グループ設定をインポート</div>
+          <div class="settings-sub">圃場管理マップからコピーしたデータを貼り付け</div>
+        </div>
+        <button class="btn-edit" id="btnImportGroups" style="background:#e8f4e8;color:#2a6a2a;white-space:nowrap">📥 インポート</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-label">TSVコピー（全履歴）</div>
+          <div class="settings-sub">スプレッドシートに貼り付けて記録保存</div>
+        </div>
+        <button class="btn-edit" id="btnCopyTSV">コピー</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div class="settings-label">状態を全リセット</div>
+          <div class="settings-sub">圃場番号は残して状態のみ初期化</div>
+        </div>
+        <button class="btn-delete" id="btnFullReset">リセット</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">使い方</div>
+      <div class="settings-row">
+        <div style="font-size:13px;color:var(--text-muted);line-height:1.8">
+          ① 圃場ボタンをタップ → <span style="color:var(--state-1);font-weight:700">青（肥料散布済）</span><br>
+          ② もう1回タップ → 未散布に戻る<br>
+          ③ グループ単位で一括散布済みボタンあり<br>
+          ※ 全操作は履歴に自動記録されます
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== ボトムナビ ========== -->
+<nav class="bottom-nav">
+  <button class="nav-item active" data-page="home"><span class="nav-icon">🏠</span>ホーム</button>
+  <button class="nav-item" data-page="map"><span class="nav-icon">🗺️</span>マップ</button>
+  <button class="nav-item" data-page="history"><span class="nav-icon">📅</span>履歴</button>
+  <button class="nav-item" data-page="settings"><span class="nav-icon">⚙️</span>設定</button>
+</nav>
+
+<!-- ========== インポートモーダル ========== -->
+<div class="modal-overlay hidden" id="importModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📥 グループ設定をインポート</div>
+    <div class="modal-body">
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;line-height:1.7">
+        ① 圃場管理マップの「設定」を開く<br>
+        ② 「グループ設定をコピー」をタップ<br>
+        ③ 下のテキストエリアに貼り付け（長押し→ペースト）<br>
+        ④「インポート実行」をタップ
+      </div>
+      <label class="modal-label">コピーしたデータを貼り付け</label>
+      <textarea class="modal-input" id="importTextarea"
+        style="height:120px;resize:none;font-size:13px;font-family:monospace"
+        placeholder='ここに貼り付けてください'></textarea>
+      <div class="modal-hint">※ 既存のグループは上書きされます（状態データは保持）</div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnImportCancel">キャンセル</button>
+        <button class="btn-save" id="btnImportRun" style="background:#2a7a42">📥 インポート実行</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== グループ編集モーダル ========== -->
+<div class="modal-overlay hidden" id="groupModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="modalTitle">グループを追加</div>
+    <div class="modal-body">
+      <label class="modal-label">グループ名</label>
+      <input class="modal-input" id="inputGroupName" type="text" placeholder="例：沖新田1">
+      <label class="modal-label">圃場番号（カンマ区切り）</label>
+      <input class="modal-input" id="inputFieldNums" type="text" placeholder="例：1,2,3,4,5 または 1-10">
+      <div class="modal-hint">連番は「1-10」形式でも入力できます。例：「1-5,8,10-15」</div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="btnModalCancel">キャンセル</button>
+        <button class="btn-save" id="btnModalSave">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 記録モーダル ========== -->
+<div class="modal-overlay hidden" id="recordModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📋 追肥記録</div>
+    <div class="modal-body">
+      <div style="display:flex;gap:6px;margin-bottom:12px">
+        <button class="rec-tab active" data-tab="today">本日の操作</button>
+        <button class="rec-tab" data-tab="status">現在の状態</button>
+        <button class="rec-tab" data-tab="all">全履歴</button>
+      </div>
+      <div id="recordContent" style="font-size:12px;line-height:1.8;color:var(--text);max-height:38vh;overflow-y:auto;background:var(--bg);border-radius:10px;padding:10px 12px;border:1px solid var(--border)"></div>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:8px">
+          <button class="btn-save" id="btnTsvWithHeader" style="flex:1;font-size:13px;padding:11px 6px">📊 TSV（項目あり）</button>
+          <button class="btn-save" id="btnTsvNoHeader" style="flex:1;font-size:13px;padding:11px 6px;background:var(--blue-mid)">📄 TSV（項目なし）</button>
+        </div>
+        <button class="btn-cancel" id="btnRecordClose" style="width:100%;padding:11px">閉じる</button>
+      </div>
+      <div style="font-size:10px;color:var(--text-muted);margin-top:8px;text-align:center">
+        コピー後、スプレッドシートのセルに貼り付けてください
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== データ管理 ==========
+const STORE_KEY = 'tsuihi_map_v1';
+const HISTORY_KEY = 'tsuihi_history_v1';
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return {
+    groups: [
+      { id:'g1', name:'沖新田1', fields:[1,2,3,4,5,6,7,8,9,10,11,12,13,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,32,34,35,36,37] },
+      { id:'g2', name:'沖新田2', fields:[1,2,3,4,5,6,7,8,10,11,13,14,15,16,17,18,19] },
+      { id:'g3', name:'笠山', fields:[3,4,5,6] },
+      { id:'g4', name:'学校下', fields:[3] },
+      { id:'g5', name:'愛三', fields:[1,2,3,4,5,8,9,10,11,12,13,14] },
+    ],
+    states: {} // "gid_fnum": 0=未散布, 1=散布済
+  };
+}
+function saveData(data) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch(e) {}
+}
+function loadHistory() {
+  try { const r = localStorage.getItem(HISTORY_KEY); if(r) return JSON.parse(r); } catch(e) {}
+  return [];
+}
+function saveHistory(h) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(-500))); } catch(e) {}
+}
+function addHistory(groupName, fieldNum, from, to) {
+  const h = loadHistory();
+  h.push({ ts: Date.now(), groupName, fieldNum, from, to });
+  saveHistory(h);
+}
+
+// ========== ユーティリティ ==========
+function stateLabel(s) { return ['未散布', '散布済'][s] || '未散布'; }
+function stateColor(s) { return ['var(--state-0)', 'var(--state-1)'][s]; }
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+}
+function genId() { return 'g' + Date.now(); }
+function showToast(msg, duration=1600) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+function parseFieldInput(str) {
+  const nums = new Set();
+  str.split(',').forEach(part => {
+    part = part.trim();
+    const m = part.match(/^(\d+)-(\d+)$/);
+    if (m) { for(let i=parseInt(m[1]);i<=parseInt(m[2]);i++) nums.add(i); }
+    else if(/^\d+$/.test(part)) nums.add(parseInt(part));
+  });
+  return [...nums].sort((a,b)=>a-b);
+}
+
+let appData = loadData();
+let activeFilter = 'all';
+let editingGroupId = null;
+let currentRecTab = 'today';
+
+function getStateKey(gid, fnum) { return `${gid}_${fnum}`; }
+function getState(gid, fnum) { return appData.states[getStateKey(gid, fnum)] || 0; }
+
+function groupStats(group) {
+  let done = 0;
+  group.fields.forEach(f => { if(getState(group.id, f) === 1) done++; });
+  return { done, total: group.fields.length };
+}
+
+// ========== レンダリング ==========
+function renderHeader() {
+  const d = new Date();
+  const days = ['日','月','火','水','木','金','土'];
+  document.getElementById('headerDate').textContent =
+    `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${days[d.getDay()]}）`;
+}
+
+function renderHome() {
+  const groups = appData.groups;
+  let total=0, done=0;
+  groups.forEach(g => { const s=groupStats(g); total+=s.total; done+=s.done; });
+  const undone = total - done;
+  const pct = total > 0 ? Math.round(done/total*100) : 0;
+
+  document.getElementById('summaryGrid').innerHTML = `
+    <div class="summary-card">
+      <div class="summary-num s-gray">${total}</div>
+      <div class="summary-label">全圃場数</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-num" style="color:#e07010">${pct}%</div>
+      <div class="summary-label">散布完了率</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-num s-blue">${done}</div>
+      <div class="summary-label">🔵 散布済</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-num s-gray">${undone}</div>
+      <div class="summary-label">⬜ 未散布</div>
+    </div>
+  `;
+
+  document.getElementById('homeGroupList').innerHTML = groups.map(g => {
+    const s = groupStats(g);
+    const pct = s.total > 0 ? Math.round(s.done/s.total*100) : 0;
+    return `<div class="home-group-row">
+      <div>
+        <div class="home-group-name">${g.name}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${s.done}/${s.total}圃場</div>
+      </div>
+      <div class="home-group-bar"><div class="home-group-fill" style="width:${pct}%"></div></div>
+      <div class="home-group-pct">${pct}%</div>
+    </div>`;
+  }).join('');
+}
+
+function renderFilter() {
+  const bar = document.getElementById('filterBar');
+  const btns = [
+    { id:'all', label:'すべて' },
+    ...appData.groups.map(g => ({ id:g.id, label:g.name }))
+  ];
+  bar.innerHTML = btns.map(b =>
+    `<button class="filter-btn ${activeFilter===b.id?'active':''}" data-fid="${b.id}">${b.label}</button>`
+  ).join('');
+  bar.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.fid;
+      renderFilter(); renderMap();
+    });
+  });
+}
+
+function renderMap() {
+  const groups = activeFilter === 'all'
+    ? appData.groups
+    : appData.groups.filter(g => g.id === activeFilter);
+
+  document.getElementById('groupList').innerHTML = groups.map(g => {
+    const s = groupStats(g);
+    const pct = s.total > 0 ? Math.round(s.done/s.total*100) : 0;
+    const allDone = g.fields.every(f => getState(g.id, f) === 1);
+    return `
+    <div class="group-card">
+      <div class="group-header">
+        <div class="group-name">${g.name}</div>
+        <div class="group-stats">
+          <div class="group-progress">${s.done} / ${s.total} 圃場</div>
+          <div style="font-size:12px;color:var(--blue-mid);font-weight:700">${pct}% 完了</div>
+        </div>
+      </div>
+      <div class="group-progress-bar">
+        <div class="group-progress-fill" style="width:${pct}%"></div>
+      </div>
+      <div style="padding:0 12px 8px">
+        <button class="btn-group-toggle" data-gid="${g.id}" data-gname="${g.name}" data-mode="${allDone?'clear':'set'}">
+          ${allDone ? '↩️ 「'+g.name+'」を全部クリア（未散布に戻す）' : '🔵 「'+g.name+'」を全部 散布済にする'}
+        </button>
+      </div>
+      <div class="group-body">
+        <div class="field-grid">
+          ${g.fields.map(f => {
+            const st = getState(g.id, f);
+            return `<button class="field-btn" data-state="${st}" data-gid="${g.id}" data-fnum="${f}" data-gname="${g.name}">${f}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // 圃場ボタン（2段階トグル）
+  document.getElementById('groupList').querySelectorAll('.field-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.gid;
+      const fnum = parseInt(btn.dataset.fnum);
+      const gname = btn.dataset.gname;
+      const cur = getState(gid, fnum);
+      const next = cur === 0 ? 1 : 0;
+      appData.states[getStateKey(gid, fnum)] = next;
+      saveData(appData);
+      addHistory(gname, fnum, cur, next);
+      btn.dataset.state = next;
+
+      showToast(next === 1 ? `🔵 ${gname} ${fnum}号 散布済` : `⬜ ${gname} ${fnum}号 未散布に戻す`);
+
+      // 統計・進捗バー更新
+      const g = appData.groups.find(x => x.id === gid);
+      if (g) {
+        const card = btn.closest('.group-card');
+        const s = groupStats(g);
+        const pct = s.total > 0 ? Math.round(s.done/s.total*100) : 0;
+        card.querySelector('.group-progress').textContent = `${s.done} / ${s.total} 圃場`;
+        const pctEl = card.querySelector('.group-stats div:last-child');
+        if (pctEl) pctEl.textContent = `${pct}% 完了`;
+        const fill = card.querySelector('.group-progress-fill');
+        if (fill) fill.style.width = `${pct}%`;
+        // トグルボタンの表示更新
+        const allDone = g.fields.every(f => getState(g.id, f) === 1);
+        const toggleBtn = card.querySelector('.btn-group-toggle');
+        if (toggleBtn) {
+          toggleBtn.dataset.mode = allDone ? 'clear' : 'set';
+          toggleBtn.textContent = allDone
+            ? `↩️ 「${g.name}」を全部クリア（未散布に戻す）`
+            : `🔵 「${g.name}」を全部 散布済にする`;
+        }
+      }
+      renderHome();
+    });
+  });
+
+  // 全散布済／クリア トグルボタン
+  document.getElementById('groupList').querySelectorAll('.btn-group-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.gid;
+      const gname = btn.dataset.gname;
+      const mode = btn.dataset.mode;
+      const g = appData.groups.find(x => x.id === gid);
+      if (!g) return;
+      const card = btn.closest('.group-card');
+      const targetState = mode === 'set' ? 1 : 0;
+      let count = 0;
+      g.fields.forEach(f => {
+        const cur = getState(gid, f);
+        if (cur !== targetState) {
+          appData.states[getStateKey(gid, f)] = targetState;
+          addHistory(gname, f, cur, targetState);
+          count++;
+        }
+      });
+      saveData(appData);
+      card.querySelectorAll('.field-btn').forEach(fb => { fb.dataset.state = targetState; });
+      const s = groupStats(g);
+      const pct = s.total > 0 ? Math.round(s.done/s.total*100) : 0;
+      card.querySelector('.group-progress').textContent = `${s.done} / ${s.total} 圃場`;
+      const fill = card.querySelector('.group-progress-fill');
+      if (fill) fill.style.width = `${pct}%`;
+      if (mode === 'set') {
+        btn.dataset.mode = 'clear';
+        btn.textContent = `↩️ 「${gname}」を全部クリア（未散布に戻す）`;
+        showToast(`🔵 ${gname} ${count}件を散布済にしました`, 2000);
+      } else {
+        btn.dataset.mode = 'set';
+        btn.textContent = `🔵 「${gname}」を全部 散布済にする`;
+        showToast(`↩️ ${gname} ${count}件をクリアしました`, 2000);
+      }
+      renderHome();
+    });
+  });
+}
+
+function renderHistory() {
+  const history = loadHistory().reverse();
+  if (history.length === 0) {
+    document.getElementById('historyList').innerHTML =
+      `<div class="history-empty">📭 履歴はまだありません<br><span style="font-size:12px">圃場をタップすると記録されます</span></div>`;
+    return;
+  }
+  const byDate = {};
+  history.forEach(h => {
+    const d = new Date(h.ts);
+    const key = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+    if (!byDate[key]) byDate[key] = [];
+    byDate[key].push(h);
+  });
+  document.getElementById('historyList').innerHTML = Object.entries(byDate).map(([date, items]) =>
+    `<div class="history-section">
+      <div class="history-date-header">📅 ${date}（${items.length}件）</div>
+      ${items.map(h => {
+        const d = new Date(h.ts);
+        const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+        return `<div class="history-item">
+          <div class="history-state-dot" style="background:${stateColor(h.to)}"></div>
+          <div class="history-info">
+            <div class="history-name">${h.groupName} ${h.fieldNum}号</div>
+            <div class="history-detail">${stateLabel(h.from)} → ${stateLabel(h.to)}</div>
+          </div>
+          <div class="history-time">${time}</div>
+        </div>`;
+      }).join('')}
+    </div>`
+  ).join('');
+}
+
+function renderSettings() {
+  document.getElementById('settingsGroupList').innerHTML = appData.groups.map(g =>
+    `<div class="group-item">
+      <div>
+        <div class="group-item-name">${g.name}</div>
+        <div class="group-item-count">${g.fields.length}圃場: ${g.fields.join(', ')}</div>
+      </div>
+      <button class="btn-edit" data-gid="${g.id}">編集</button>
+      <button class="btn-delete" data-gid="${g.id}">削除</button>
+    </div>`
+  ).join('');
+  document.getElementById('settingsGroupList').querySelectorAll('.btn-edit').forEach(btn => {
+    btn.addEventListener('click', () => openGroupModal(btn.dataset.gid));
+  });
+  document.getElementById('settingsGroupList').querySelectorAll('.btn-delete').forEach(btn => {
+    btn.addEventListener('click', () => deleteGroup(btn.dataset.gid));
+  });
+}
+
+// ========== グループ管理 ==========
+function openGroupModal(gid) {
+  editingGroupId = gid || null;
+  const nameInput = document.getElementById('inputGroupName');
+  const numsInput = document.getElementById('inputFieldNums');
+  if (gid) {
+    const g = appData.groups.find(x => x.id === gid);
+    document.getElementById('modalTitle').textContent = 'グループを編集';
+    nameInput.value = g.name; numsInput.value = g.fields.join(',');
+  } else {
+    document.getElementById('modalTitle').textContent = 'グループを追加';
+    nameInput.value = ''; numsInput.value = '';
+  }
+  document.getElementById('groupModal').classList.remove('hidden');
+  nameInput.focus();
+}
+function closeGroupModal() {
+  document.getElementById('groupModal').classList.add('hidden');
+  editingGroupId = null;
+}
+function saveGroup() {
+  const name = document.getElementById('inputGroupName').value.trim();
+  const fields = parseFieldInput(document.getElementById('inputFieldNums').value.trim());
+  if (!name) { showToast('グループ名を入力してください'); return; }
+  if (fields.length === 0) { showToast('圃場番号を入力してください'); return; }
+  if (editingGroupId) {
+    const g = appData.groups.find(x => x.id === editingGroupId);
+    g.name = name; g.fields = fields;
+    showToast('グループを更新しました');
+  } else {
+    appData.groups.push({ id:genId(), name, fields });
+    showToast('グループを追加しました');
+  }
+  saveData(appData); closeGroupModal();
+  renderSettings(); renderFilter(); renderMap(); renderHome();
+}
+function deleteGroup(gid) {
+  const g = appData.groups.find(x => x.id === gid);
+  if (!g) return;
+  appData.groups = appData.groups.filter(x => x.id !== gid);
+  Object.keys(appData.states).forEach(k => { if(k.startsWith(gid+'_')) delete appData.states[k]; });
+  saveData(appData);
+  showToast(`「${g.name}」を削除しました`);
+  renderSettings(); renderFilter(); renderMap(); renderHome();
+}
+
+// ========== リセット ==========
+function resetToday() {
+  const today = todayStr();
+  const history = loadHistory();
+  const todayKeys = new Set();
+  history.forEach(h => {
+    const d = new Date(h.ts);
+    const ds = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+    if (ds === today) {
+      const g = appData.groups.find(x => x.name === h.groupName);
+      if (g) todayKeys.add(getStateKey(g.id, h.fieldNum));
+    }
+  });
+  todayKeys.forEach(k => { appData.states[k] = 0; });
+  saveData(appData); renderMap(); renderHome();
+  showToast(`本日の記録をリセットしました（${todayKeys.size}件）`);
+}
+function resetAll() {
+  appData.states = {};
+  saveData(appData); renderMap(); renderHome();
+  showToast('全状態をリセットしました');
+}
+
+// ========== TSV生成 ==========
+function buildTsvToday(withHeader) {
+  const today = todayStr();
+  const rows = withHeader ? [['日付','時刻','グループ','圃場番号','変更前','変更後']] : [];
+  loadHistory().forEach(h => {
+    const d = new Date(h.ts);
+    const ds = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+    if (ds !== today) return;
+    const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    rows.push([ds, time, h.groupName, h.fieldNum, stateLabel(h.from), stateLabel(h.to)]);
+  });
+  return rows.map(r => r.join('\t')).join('\n');
+}
+function buildTsvStatus(withHeader) {
+  const rows = withHeader ? [['グループ','圃場番号','状態']] : [];
+  appData.groups.forEach(g => {
+    g.fields.forEach(f => rows.push([g.name, f, stateLabel(getState(g.id, f))]));
+  });
+  return rows.map(r => r.join('\t')).join('\n');
+}
+function buildTsvAll(withHeader) {
+  const rows = withHeader ? [['日付','時刻','グループ','圃場番号','変更前','変更後']] : [];
+  loadHistory().forEach(h => {
+    const d = new Date(h.ts);
+    const ds = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+    const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    rows.push([ds, time, h.groupName, h.fieldNum, stateLabel(h.from), stateLabel(h.to)]);
+  });
+  return rows.map(r => r.join('\t')).join('\n');
+}
+
+// ========== 記録モーダル ==========
+function renderRecordContent(tab) {
+  const el = document.getElementById('recordContent');
+  const today = todayStr();
+  const history = loadHistory();
+  let lines = [];
+
+  if (tab === 'today') {
+    const todayHist = history.filter(h => {
+      const d = new Date(h.ts);
+      return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}` === today;
+    });
+    if (todayHist.length === 0) {
+      el.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:16px">本日の操作はありません</div>`; return;
+    }
+    lines = ['日付\t時刻\tグループ\t圃場番号\t変更前\t変更後'];
+    todayHist.forEach(h => {
+      const d = new Date(h.ts);
+      const ds = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+      const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      lines.push(`${ds}\t${time}\t${h.groupName}\t${h.fieldNum}\t${stateLabel(h.from)}\t${stateLabel(h.to)}`);
+    });
+  } else if (tab === 'status') {
+    lines = ['グループ\t圃場番号\t状態'];
+    appData.groups.forEach(g => {
+      g.fields.forEach(f => lines.push(`${g.name}\t${f}\t${stateLabel(getState(g.id, f))}`));
+    });
+  } else {
+    if (history.length === 0) {
+      el.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:16px">履歴はまだありません</div>`; return;
+    }
+    lines = ['日付\t時刻\tグループ\t圃場番号\t変更前\t変更後'];
+    history.slice(-200).forEach(h => {
+      const d = new Date(h.ts);
+      const ds = `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+      const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      lines.push(`${ds}\t${time}\t${h.groupName}\t${h.fieldNum}\t${stateLabel(h.from)}\t${stateLabel(h.to)}`);
+    });
+    if (history.length > 200) lines.push(`…他${history.length-200}件（コピー時は全件含まれます）`);
+  }
+
+  el.innerHTML = lines.map((l,i) =>
+    `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${i===0?'font-weight:700;color:var(--blue-dark)':''}">${l}</div>`
+  ).join('');
+}
+
+function showRecord() {
+  currentRecTab = 'today';
+  document.querySelectorAll('.rec-tab').forEach(b => b.classList.toggle('active', b.dataset.tab==='today'));
+  renderRecordContent('today');
+  document.getElementById('recordModal').classList.remove('hidden');
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else { fallbackCopy(text); }
+}
+function fallbackCopy(text) {
+  const el = document.createElement('textarea');
+  el.value = text; el.style.position='fixed'; el.style.opacity='0';
+  document.body.appendChild(el); el.select(); el.setSelectionRange(0,99999);
+  try { document.execCommand('copy'); } catch(e) {}
+  document.body.removeChild(el);
+}
+
+// ========== ページ切り替え ==========
+function switchPage(pageId) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+pageId).classList.add('active');
+  document.querySelector(`[data-page="${pageId}"]`).classList.add('active');
+  if (pageId==='home') renderHome();
+  else if (pageId==='map') { renderFilter(); renderMap(); }
+  else if (pageId==='history') renderHistory();
+  else if (pageId==='settings') renderSettings();
+}
+
+// ========== イベント ==========
+document.querySelectorAll('.nav-item').forEach(btn => {
+  btn.addEventListener('click', () => switchPage(btn.dataset.page));
+});
+document.getElementById('btnAddGroup').addEventListener('click', () => openGroupModal(null));
+document.getElementById('btnModalCancel').addEventListener('click', closeGroupModal);
+document.getElementById('btnModalSave').addEventListener('click', saveGroup);
+document.getElementById('groupModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('groupModal')) closeGroupModal();
+});
+document.getElementById('btnResetDay').addEventListener('click', resetToday);
+document.getElementById('btnResetAll').addEventListener('click', () => {
+  showToast('もう一度タップで全リセット');
+  document.getElementById('btnResetAll').addEventListener('click', resetAll, { once:true });
+});
+document.getElementById('btnExport').addEventListener('click', showRecord);
+document.getElementById('btnRecordClose').addEventListener('click', () => {
+  document.getElementById('recordModal').classList.add('hidden');
+});
+document.getElementById('recordModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('recordModal'))
+    document.getElementById('recordModal').classList.add('hidden');
+});
+document.querySelectorAll('.rec-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentRecTab = btn.dataset.tab;
+    document.querySelectorAll('.rec-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderRecordContent(currentRecTab);
+  });
+});
+document.getElementById('btnTsvWithHeader').addEventListener('click', () => {
+  let tsv='', label='';
+  if (currentRecTab==='today') { tsv=buildTsvToday(true); label='本日の操作'; }
+  else if (currentRecTab==='status') { tsv=buildTsvStatus(true); label='現在の状態'; }
+  else { tsv=buildTsvAll(true); label='全履歴'; }
+  copyToClipboard(tsv);
+  showToast(`📊 ${label} TSV（項目あり）コピー完了`);
+});
+document.getElementById('btnTsvNoHeader').addEventListener('click', () => {
+  let tsv='', label='';
+  if (currentRecTab==='today') { tsv=buildTsvToday(false); label='本日の操作'; }
+  else if (currentRecTab==='status') { tsv=buildTsvStatus(false); label='現在の状態'; }
+  else { tsv=buildTsvAll(false); label='全履歴'; }
+  copyToClipboard(tsv);
+  showToast(`📄 ${label} TSV（項目なし）コピー完了`);
+});
+document.getElementById('btnCopyTSV').addEventListener('click', () => {
+  copyToClipboard(buildTsvAll(true));
+  showToast('全履歴をコピーしました');
+});
+document.getElementById('btnFullReset').addEventListener('click', resetAll);
+document.getElementById('btnClearHistory').addEventListener('click', () => {
+  saveHistory([]); renderHistory();
+  showToast('履歴を削除しました');
+});
+
+// ========== インポート ==========
+document.getElementById('btnImportGroups').addEventListener('click', () => {
+  document.getElementById('importTextarea').value = '';
+  document.getElementById('importModal').classList.remove('hidden');
+});
+document.getElementById('btnImportCancel').addEventListener('click', () => {
+  document.getElementById('importModal').classList.add('hidden');
+});
+document.getElementById('importModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('importModal'))
+    document.getElementById('importModal').classList.add('hidden');
+});
+document.getElementById('btnImportRun').addEventListener('click', () => {
+  const raw = document.getElementById('importTextarea').value.trim();
+  if (!raw) { showToast('データを貼り付けてください'); return; }
+  try {
+    const imported = JSON.parse(raw);
+    if (!Array.isArray(imported)) throw new Error();
+    // name と fields を持つ配列か検証
+    imported.forEach(g => {
+      if (typeof g.name !== 'string' || !Array.isArray(g.fields)) throw new Error();
+    });
+    // 既存IDを保持しつつ新しいグループリストを構築
+    const newGroups = imported.map(g => ({
+      id: genId() + Math.random().toString(36).slice(2,5),
+      name: g.name,
+      fields: g.fields
+    }));
+    appData.groups = newGroups;
+    saveData(appData);
+    document.getElementById('importModal').classList.add('hidden');
+    renderSettings(); renderFilter(); renderMap(); renderHome();
+    showToast(`✅ ${newGroups.length}グループをインポートしました！`, 2500);
+  } catch(e) {
+    showToast('⚠️ データの形式が正しくありません', 2000);
+  }
+});
+
+// ========== 初期化 ==========
+renderHeader(); renderHome();
+setInterval(renderHeader, 60000);
+</script>
+</body>
+</html>
